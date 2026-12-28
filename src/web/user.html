@@ -828,7 +828,7 @@ textarea:focus,.input:focus{border-color:rgba(61,220,151,.5);box-shadow:0 0 0 3p
     return v || 'unknown';
   }
   function tenant() { return sanitize(cfg.user); }
-  function base(dev) { return cfg.prefix.replace(/\/+$/, '') + '/' + tenant() + '/device/' + sanitize(dev); }
+  function base(dev) { return cfg.prefix.replace(/\/+$/, '') + '/' + tenant() + '/robot/' + sanitize(dev); }
   function rid() { return Math.random().toString(16).slice(2, 10); }
   function wsUrlNow() {
     var proto = location.protocol === 'https:' ? 'wss' : 'ws';
@@ -1046,7 +1046,7 @@ textarea:focus,.input:focus{border-color:rgba(61,220,151,.5);box-shadow:0 0 0 3p
     try { data = JSON.parse(text); } catch (e) {}
     this.opts.onMessage(topic, data, retain);
   };
-  function subBase() { return cfg.prefix.replace(/\/+$/, '') + '/' + tenant() + '/device/+/'; }
+  function subBase() { return cfg.prefix.replace(/\/+$/, '') + '/' + tenant() + '/robot/+/'; }
   function discoveryTopic() { return cfg.prefix.replace(/\/+$/, '') + '/' + tenant() + '/discovery/query/request'; }
   var SUBS = ['online', 'discovery/query/response', 'baseState/query/response', 'runState/query/response',
     'video/start/response', 'video/stop/response',
@@ -1139,7 +1139,7 @@ textarea:focus,.input:focus{border-color:rgba(61,220,151,.5);box-shadow:0 0 0 3p
   }
   function devOf(topic) {
     var parts = topic.split('/');
-    return parts.length >= 5 && parts[2] === 'device' ? parts[3] : '';
+    return parts.length >= 5 && parts[2] === 'robot' ? parts[3] : '';
   }
   // 供对话卡片（另一个 script 块）共用同一 MQTT 连接
   window.__wallePublish = function (topic, payload) {
@@ -1198,10 +1198,12 @@ textarea:focus,.input:focus{border-color:rgba(61,220,151,.5);box-shadow:0 0 0 3p
     var out = { dev: dev, online: online === true, data: data };
     for (var k in cur) if (cur[k] !== undefined && cur[k] !== null && cur[k] !== '') out[k] = cur[k];
     out.dev = dev;
-    if (data.device_id) out.device_id = data.device_id;
+    if (data.robot_id) out.robot_id = data.robot_id;
+    if (data.robot_name) out.robot_name = data.robot_name;
+    if (data.robot_type) out.robot_type = data.robot_type;
+    if (data.robot_model) out.robot_model = data.robot_model;
     if (data.hostname) out.hostname = data.hostname;
     if (data.ip) out.ip = data.ip;
-    if (data.model) out.model = data.model;
     out.online = online === true;
     out.data = data;
     return out;
@@ -1219,7 +1221,7 @@ textarea:focus,.input:focus{border-color:rgba(61,220,151,.5);box-shadow:0 0 0 3p
     keys.forEach(function (d) {
       var x = ui.devices[d] || {}, op = document.createElement('option');
       op.value = d;
-      op.textContent = (x.hostname || x.device_id || d) + (x.online ? ' · 在线' : ' · 离线');
+      op.textContent = (x.robot_name || x.robot_id || d) + (x.online ? ' · 在线' : ' · 离线');
       el.deviceSelect.appendChild(op);
     });
     if (keys.indexOf(keep) >= 0) el.deviceSelect.value = keep;
@@ -1782,7 +1784,7 @@ textarea:focus,.input:focus{border-color:rgba(61,220,151,.5);box-shadow:0 0 0 3p
     var mark = document.createElement('div'); mark.className = 'mark';
     var txt = document.createElement('div'); txt.className = 'txt';
     var devLine = document.createElement('div'); devLine.className = 'dev';
-    devLine.textContent = row.hostname || row.device || '—';
+    devLine.textContent = row.robot_name || row.robot_id || row.hostname || row.device || '—';
     var title = document.createElement('b');
     title.textContent = row.message || ((row.event || 'alarm') + ' · ' + (row.metric || ''));
     var sub = document.createElement('p');
@@ -1790,7 +1792,7 @@ textarea:focus,.input:focus{border-color:rgba(61,220,151,.5);box-shadow:0 0 0 3p
     var time = document.createElement('time');
     var when = row.occurred_text || '';
     time.textContent = when ? when.slice(11, 19) : '';
-    if (when) item.title = when + (row.device ? ' · ' + row.device : '');
+    if (when) item.title = when + (row.robot_id || row.device ? ' · ' + (row.robot_id || row.device) : '');
     txt.appendChild(devLine); txt.appendChild(title); txt.appendChild(sub);
     item.appendChild(mark); item.appendChild(txt); item.appendChild(time);
     var dot = null;
@@ -1914,13 +1916,14 @@ textarea:focus,.input:focus{border-color:rgba(61,220,151,.5);box-shadow:0 0 0 3p
       (data.data || []).forEach(function (d) {
         if (!d.device || seen[d.device]) return;
         seen[d.device] = true;
-        opts.push([d.device, (d.hostname || d.device) + ' · ' + d.count + ' 条']);
+        var info = ui.devices[d.device] || {};
+        opts.push([d.device, (info.robot_name || info.robot_id || d.hostname || d.device) + ' · ' + d.count + ' 条']);
       });
       Object.keys(ui.devices).forEach(function (d) {
         if (seen[d]) return;
         seen[d] = true;
         var info = ui.devices[d] || {};
-        opts.push([d, (info.hostname || d) + (info.online ? ' · 在线' : ' · 离线')]);
+        opts.push([d, (info.robot_name || info.robot_id || info.hostname || d) + (info.online ? ' · 在线' : ' · 离线')]);
       });
       var current = el.alarmDeviceSel.value;
       el.alarmDeviceSel.innerHTML = '';
@@ -1993,9 +1996,12 @@ textarea:focus,.input:focus{border-color:rgba(61,220,151,.5);box-shadow:0 0 0 3p
     var key = [dev, data.event, data.metric, data.alarm_type, data.timestamp, data.message].join('|');
     if (ui.lastAlarm && ui.lastAlarm.key === key && Date.now() - ui.lastAlarm.at < 2000) return;
     ui.lastAlarm = { key: key, at: Date.now() };
+    var info = ui.devices[dev] || {};
     var row = {
       device: dev,
-      hostname: data.hostname || (ui.devices[dev] && ui.devices[dev].hostname) || data.device_id,
+      robot_id: data.robot_id || data.alarm_source_id || dev,
+      robot_name: data.robot_name || data.alarm_source_name || info.robot_name || '',
+      hostname: data.hostname || info.hostname || data.robot_name || '',
       event: data.event,
       level: data.level || 'info',
       metric: data.metric,
@@ -3266,14 +3272,14 @@ textarea:focus,.input:focus{border-color:rgba(61,220,151,.5);box-shadow:0 0 0 3p
         card.innerHTML =
           '<span class="selectedMark"></span>' +
           '<div class="deviceCardTop">' +
-            '<span class="deviceCardName">' + escapeHtml(dev.hostname || dev.device_id || d) + '</span>' +
+            '<span class="deviceCardName">' + escapeHtml(dev.robot_name || dev.robot_id || d) + '</span>' +
             '<span class="deviceCardStatus ' + (dev.online ? 'online' : 'offline') + '">' +
               (dev.online ? '● 在线' : '○ 离线') + '</span>' +
           '</div>' +
           '<div class="deviceCardInfo">' +
             '<div class="infoRow"><span class="label">IP</span><span class="val">' + escapeHtml(dev.ip || '—') + '</span></div>' +
-            '<div class="infoRow"><span class="label">型号</span><span class="val">' + escapeHtml(dev.model || '—') + '</span></div>' +
-            '<div class="infoRow"><span class="label">ID</span><span class="val mono">' + escapeHtml(d) + '</span></div>' +
+            '<div class="infoRow"><span class="label">型号</span><span class="val">' + escapeHtml(dev.robot_model || '—') + '</span></div>' +
+            '<div class="infoRow"><span class="label">ID</span><span class="val mono">' + escapeHtml(dev.robot_id || d) + '</span></div>' +
           '</div>';
         card.addEventListener('click', function () {
           if (d !== cfg.device) {

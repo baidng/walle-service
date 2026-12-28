@@ -659,7 +659,7 @@ def managed_acl(bindings):
 
     规则顺序即 EMQX file 授权源的匹配顺序（首次命中生效）：
       1. 客户：本租户全量；
-      2. 设备：只读写 walle/{tenant}/device/${clientid}/#，并可订阅租户级发现广播、客户端与 agent 在线状态；
+      2. 设备：只读写 walle/{tenant}/robot/${clientid}/#，并可订阅租户级发现广播、客户端与 agent 在线状态；
       3. agent：自己的对话通道 walle/{tenant}/agent/${clientid}/# + 本租户所有设备；
       4. 其余账号禁止访问 walle 命名空间。
     """
@@ -684,11 +684,11 @@ def managed_acl(bindings):
         lines.append(f'%% 设备 {row["device"]}：只读写自己那棵子树 + 租户级发现广播/客户端与 agent 在线状态')
         lines.append(
             f'{{allow, {{username, "{device}"}}, publish, '
-            f'["walle/{tenant}/device/${{clientid}}/#"]}}.'
+            f'["walle/{tenant}/robot/${{clientid}}/#"]}}.'
         )
         lines.append(
             f'{{allow, {{username, "{device}"}}, subscribe, '
-            f'["walle/{tenant}/device/${{clientid}}/#", "walle/{tenant}/discovery/query/request", '
+            f'["walle/{tenant}/robot/${{clientid}}/#", "walle/{tenant}/discovery/query/request", '
             f'"walle/{tenant}/client/+/online", "walle/{tenant}/agent/+/online"]}}.'
         )
 
@@ -707,7 +707,7 @@ def managed_acl(bindings):
         )
         lines.append(
             f'{{allow, {{username, "{acl_quote(agent)}"}}, all, '
-            f'["walle/{tenant}/device/#"]}}.'
+            f'["walle/{tenant}/robot/#"]}}.'
         )
 
     lines.append("%% 未绑定设备及其他账号禁止访问 walle 命名空间")
@@ -889,7 +889,7 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---------- 告警接入与查询 ----------
     def ingest_alarm(self):
-        """EMQX 规则引擎回调：把 walle/{tenant}/device/{device}/alarm/report 落库。
+        """EMQX 规则引擎回调：把 walle/{tenant}/robot/{robot}/alarm/report 落库。
 
         只接受回环地址并校验共享 token；nginx 另有 /api/internal/ deny 规则。
         """
@@ -913,10 +913,10 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(payload, dict):
             return self._json(400, {"message": "payload 必须是 JSON 对象"})
         parts = topic.split("/")
-        if (len(parts) != 6 or parts[0] != "walle" or parts[2] != "device"
+        if (len(parts) != 6 or parts[0] != "walle" or parts[2] != "robot"
                 or parts[4] != "alarm" or parts[5] != "report"):
             return self._json(
-                400, {"message": "topic 不符合 walle/{tenant}/device/{device}/alarm/report"})
+                400, {"message": "topic 不符合 walle/{tenant}/robot/{robot}/alarm/report"})
         tenant, device = parts[1], parts[3]
         if not valid_tenant(tenant) or not device or any(ord(ch) < 0x20 for ch in device):
             return self._json(400, {"message": "topic 中的租户或设备名不合法"})
@@ -949,7 +949,7 @@ class Handler(BaseHTTPRequestHandler):
                     tenant,
                     device,
                     alarm_text(payload, "hostname") or None,
-                    alarm_text(payload, "device_id") or device or None,
+                    alarm_text(payload, "alarm_source_id") or alarm_text(payload, "robot_id") or device or None,
                     alarm_text(payload, "ip", 64) or None,
                     event or None,
                     level,

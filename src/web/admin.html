@@ -670,7 +670,7 @@ async function loadBindings() {
       <td>${esc(b.device)}</td>
       <td>${esc(b.customer)}</td>
       <td>${b.agent ? esc(b.agent) : '<span class="tag warn">待补 agent</span>'}</td>
-      <td><code>walle/${esc(b.customer)}/device/${esc(b.device)}/#</code></td>
+      <td><code>walle/${esc(b.customer)}/robot/${esc(b.device)}/#</code></td>
       <td>${esc(b.created_at || "-")}</td>
       <td><div class="row-actions">
         <button class="btn danger" data-act="unbind" data-device="${esc(b.device)}">解除绑定</button>
